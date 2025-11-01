@@ -1,0 +1,340 @@
+public class Course {
+    private String name = "Computer Science 101";
+
+    public String getCourseDetails() {
+        return "Course: " + name;
+    }
+}
+
+
+import org.springframework.beans.factory.annotation.Autowired;
+
+// @Component is not strictly necessary if it's created via a @Bean method, 
+// but it is shown here to indicate it's a Spring-managed component.
+public class Student {
+    private final Course course;
+    private String studentName = "Alice";
+
+    // Constructor Injection is the preferred way for DI.
+    @Autowired // Optional when only one constructor is present
+    public Student(Course course) {
+        this.course = course;
+    }
+
+    public void displayStudentDetails() {
+        System.out.println("Student Name: " + studentName);
+        System.out.println("Enrolled In: " + course.getCourseDetails());
+    }
+}
+
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class AppConfig {
+
+    // 1. Define the Course bean
+    @Bean
+    public Course course() {
+        return new Course();
+    }
+
+    // 2. Define the Student bean and inject the Course bean
+    @Bean
+    public Student student() {
+        // Spring automatically satisfies the dependency (Course) 
+        // by calling the 'course()' @Bean method.
+        return new Student(course()); 
+    }
+}
+
+
+
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+
+public class MainApp {
+    public static void main(String[] args) {
+        // Initialize the Spring context using the Java-based configuration
+        ApplicationContext context = 
+            new AnnotationConfigApplicationContext(AppConfig.class);
+
+        // Retrieve the Student bean from the context
+        // Spring has already injected the Course into the Student object
+        Student student = context.getBean(Student.class);
+        
+        // Demonstrate successful DI
+        System.out.println("--- Dependency Injection Successful ---");
+        student.displayStudentDetails();
+    }
+}
+
+
+
+import javax.persistence.Entity;
+import javax.persistence.Id;
+import javax.persistence.GeneratedValue;
+import javax.persistence.GenerationType;
+import javax.persistence.Column;
+
+@Entity // Marks this class as a persistent entity
+@javax.persistence.Table(name = "student")
+public class Student {
+
+    @Id // Specifies the primary key
+    @GeneratedValue(strategy = GenerationType.IDENTITY) // Auto-increment for MySQL
+    @Column(name = "id")
+    private int id;
+
+    @Column(name = "first_name")
+    private String firstName;
+
+    @Column(name = "email")
+    private String email;
+
+    // Getters and Setters (omitted for brevity)
+    
+    // Default constructor is required by Hibernate
+    public Student() {} 
+    
+    // Parameterized constructor for creation
+    public Student(String firstName, String email) {
+        this.firstName = firstName;
+        this.email = email;
+    }
+    
+    // Override toString for easy display (omitted for brevity)
+}
+
+
+<?xml version='1.0' encoding='utf-8'?>
+<!DOCTYPE hibernate-configuration PUBLIC
+    "-//Hibernate/Hibernate Configuration DTD 3.0//EN"
+    "http://www.hibernate.org/dtd/hibernate-configuration-3.0.dtd">
+<hibernate-configuration>
+    <session-factory>
+        <property name="connection.driver_class">com.mysql.cj.jdbc.Driver</property>
+        <property name="connection.url">jdbc:mysql://localhost:3306/testdb?useSSL=false&amp;serverTimezone=UTC</property>
+        <property name="connection.username">root</property>
+        <property name="connection.password">password</property>
+
+        <property name="dialect">org.hibernate.dialect.MySQL8Dialect</property>
+
+        <property name="show_sql">true</property>
+
+        <property name="hbm2ddl.auto">update</property>
+
+        <mapping class="your_package.Student"/> 
+    </session-factory>
+</hibernate-configuration>
+
+
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+import java.util.List;
+
+public class StudentDAO {
+
+    private final SessionFactory factory;
+
+    public StudentDAO() {
+        // Configure SessionFactory using hibernate.cfg.xml
+        factory = new Configuration()
+                .configure("hibernate.cfg.xml")
+                .addAnnotatedClass(Student.class)
+                .buildSessionFactory();
+    }
+    
+    // --- CREATE ---
+    public int saveStudent(Student student) {
+        Session session = factory.openSession();
+        session.beginTransaction();
+        int studentId = (int) session.save(student); // Save the object
+        session.getTransaction().commit();
+        session.close();
+        return studentId;
+    }
+    
+    // --- READ (by ID) ---
+    public Student getStudent(int id) {
+        Session session = factory.openSession();
+        Student student = session.get(Student.class, id); // Retrieve the object
+        session.close();
+        return student;
+    }
+    
+    // --- READ (all) ---
+    public List<Student> getAllStudents() {
+        Session session = factory.openSession();
+        // HQL (Hibernate Query Language)
+        List<Student> students = session.createQuery("from Student", Student.class).getResultList();
+        session.close();
+        return students;
+    }
+    
+    // --- UPDATE ---
+    public void updateStudent(Student student) {
+        Session session = factory.openSession();
+        session.beginTransaction();
+        session.update(student); // Update the object
+        session.getTransaction().commit();
+        session.close();
+    }
+    
+    // --- DELETE ---
+    public void deleteStudent(int id) {
+        Session session = factory.openSession();
+        session.beginTransaction();
+        Student student = session.get(Student.class, id);
+        if (student != null) {
+            session.delete(student); // Delete the object
+        }
+        session.getTransaction().commit();
+        session.close();
+    }
+
+    public void close() {
+        factory.close();
+    }
+}
+
+
+import javax.persistence.Entity;
+import javax.persistence.Id;
+import javax.persistence.Column;
+import javax.persistence.GeneratedValue;
+import javax.persistence.GenerationType;
+// ... other imports
+
+@Entity
+public class Account {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    
+    private String accountNumber;
+    private double balance;
+
+    // Getters and Setters (essential for Hibernate)
+    // ...
+}
+
+
+@Entity
+public class Transaction {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    
+    private String type; // e.g., DEBIT, CREDIT
+    private double amount;
+    private Long accountId; 
+    // ... other fields and methods
+}
+
+
+import org.hibernate.SessionFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+
+@Repository // Marks it as a Spring Data Access/Persistence layer component
+public class AccountDAO {
+    
+    // Spring injects the SessionFactory (configured in Spring's Java Config)
+    @Autowired
+    private SessionFactory sessionFactory;
+
+    // Helper to get current Hibernate session tied to the Spring transaction
+    private org.hibernate.Session getCurrentSession() {
+        return sessionFactory.getCurrentSession();
+    }
+    
+    public Account findById(Long id) {
+        return getCurrentSession().get(Account.class, id);
+    }
+
+    public void update(Account account) {
+        getCurrentSession().update(account);
+    }
+}
+
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service // Marks it as a Spring Service layer component
+public class BankingService {
+    
+    @Autowired
+    private AccountDAO accountDAO;
+
+    /**
+     * Transfers money between accounts, ensuring atomicity via @Transactional.
+     * If the debit or credit fails, the entire operation rolls back.
+     */
+    @Transactional(rollbackFor = {RuntimeException.class})
+    public boolean transferMoney(Long fromAccountId, Long toAccountId, double amount) {
+        
+        // 1. Debit money from 'fromAccount'
+        Account fromAccount = accountDAO.findById(fromAccountId);
+        if (fromAccount == null || fromAccount.getBalance() < amount) {
+            throw new RuntimeException("Insufficient funds or source account not found.");
+        }
+        fromAccount.setBalance(fromAccount.getBalance() - amount);
+        accountDAO.update(fromAccount);
+
+        // --- Simulate a failure condition here to test rollback ---
+        // if (amount > 1000) { throw new RuntimeException("Simulated Network Error"); }
+
+        // 2. Credit money to 'toAccount'
+        Account toAccount = accountDAO.findById(toAccountId);
+        if (toAccount == null) {
+             // This failure will cause the transaction to roll back, 
+             // undoing the debit from the 'fromAccount'.
+            throw new RuntimeException("Destination account not found.");
+        }
+        toAccount.setBalance(toAccount.getBalance() + amount);
+        accountDAO.update(toAccount);
+
+        return true;
+    }
+}
+
+
+
+// ... Imports for @Configuration, @ComponentScan, @EnableTransactionManagement, DataSource, LocalSessionFactoryBean, etc.
+
+@Configuration
+@EnableTransactionManagement // Enables Spring's annotation-driven transaction management
+@ComponentScan(basePackages = {"your_package.dao", "your_package.service"})
+public class SpringHibernateConfig {
+    
+    // 1. Define DataSource (for DB connection)
+    @Bean
+    public DataSource dataSource() {
+        // Use a DataSource like DriverManagerDataSource (simple) or HikariCP (production)
+        // ... (Configure DB connection properties)
+        return new DriverManagerDataSource("jdbc:mysql://...", "root", "password");
+    }
+
+    // 2. Define LocalSessionFactoryBean (Hibernate integration)
+    @Bean
+    public LocalSessionFactoryBean sessionFactory() {
+        LocalSessionFactoryBean sessionFactory = new LocalSessionFactoryBean();
+        sessionFactory.setDataSource(dataSource());
+        sessionFactory.setPackagesToScan("your_package.entity"); // Scan for @Entity classes
+        // Set Hibernate properties (dialect, show_sql, hbm2ddl.auto etc.)
+        return sessionFactory;
+    }
+
+    // 3. Define PlatformTransactionManager (Crucial for @Transactional)
+    @Bean
+    public HibernateTransactionManager transactionManager() {
+        HibernateTransactionManager transactionManager = new HibernateTransactionManager();
+        transactionManager.setSessionFactory(sessionFactory().getObject());
+        return transactionManager;
+    }
+}
